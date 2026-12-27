@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from .classfile import MAGIC, ClassFile, ClassParseError, parse_class
 
-MAX_ENTRIES = 60_000
+MAX_ENTRIES = 250_000
 MAX_ENTRY_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 768 * 1024 * 1024
 MAX_DEPTH = 4

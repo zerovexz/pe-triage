@@ -53,8 +53,13 @@ WEBHOOK = re.compile(r"discord(?:app)?\.com/api/(?:v\d+/)?webhooks/", re.IGNOREC
 TELEGRAM = re.compile(r"api\.telegram\.org/bot", re.IGNORECASE)
 THROWAWAY_HOST = re.compile(
     r"https?://[\w.-]*(?:\.workers\.dev|\.trycloudflare\.com|\.ngrok(?:-free)?\.(?:io|app|dev)"
-    r"|\.duckdns\.org|pastebin\.com/raw|webhook\.site)[^\s\"']*",
+    r"|\.duckdns\.org|pastebin\.com/raw|webhook\.site)[^\s\"'\x00-\x1f]*",
     re.IGNORECASE,
+)
+
+# Mojang's own services, which skin and account mods have a reason to log in to.
+MOJANG = re.compile(
+    r"https?://(?:api|sessionserver|authserver)\.(?:minecraftservices|mojang)\.com(?:/|$)"
 )
 
 # Files where launchers, browsers, chat apps and wallets keep logins.
@@ -76,6 +81,9 @@ DEFENCE_TAMPERING = {
     "cmstp": "uses cmstp.exe, a known way around the Windows admin prompt",
     "fodhelper": "uses fodhelper.exe, a known way around the Windows admin prompt",
 }
+
+# Some libraries name every system's file .so, Windows ones included.
+PROGRAM_SUFFIXES = (".dll", ".exe", ".sys", ".scr", ".so", ".dylib", ".jnilib")
 
 KNOWN_FILES = {
     "2c35516cc63322142b89ec6dd3feab357005f4390b276880d5a61d4fd8e76242": "WeedHack stage 1",
@@ -166,13 +174,23 @@ def check_token(jar: Jar) -> list[Finding]:
     """Minecraft login token read, and whether the same class can send it away."""
     readers = [c for c in jar.classes if reads_token(c)]
     senders = [c for c in readers if sends_data(c)]
-    if senders:
+    others = [c for c in senders if not any(MOJANG.search(value) for value in texts(c))]
+    if others:
         return [
             Finding(
                 "login_token_sent",
                 "high",
-                f"{_classes(senders)} reads your Minecraft login token and makes network "
+                f"{_classes(others)} reads your Minecraft login token and makes network "
                 f"requests in the same class; that is how accounts are stolen",
+            )
+        ]
+    if senders:
+        return [
+            Finding(
+                "login_token_sent",
+                "medium",
+                f"{_classes(senders)} reads your Minecraft login token and goes online; it "
+                f"names Mojang's own servers, which skin and account mods need",
             )
         ]
     if readers:
@@ -190,27 +208,29 @@ def check_token(jar: Jar) -> list[Finding]:
 def check_remote_code(jar: Jar) -> list[Finding]:
     """Downloads an archive and runs it from memory, so it never touches the disk."""
     loaders = {c.name for c in jar.classes if defines_classes(c)}
-    found = []
+    archives, single = [], []
     for cls in jar.classes:
         if not uses_network(cls):
             continue
-        makes_loader = cls.name in loaders or any(
+        makes_loader = any(
             c.name == "<init>" and (c.owner in loaders or c.owner == "java/net/URLClassLoader")
             for c in cls.calls
         )
         unpacks = any(c.owner in ARCHIVE_READERS for c in cls.calls)
-        if makes_loader and (unpacks or cls.name in loaders):
-            found.append(cls)
-    if not found:
-        return []
-    return [
-        Finding(
-            "downloads_and_runs_code",
-            "high",
-            f"{_classes(found)} downloads code and loads it straight into the game, so "
-            f"what runs is not in this file",
+        if unpacks and (makes_loader or cls.name in loaders):
+            archives.append(cls)
+        elif cls.name in loaders:
+            single.append(cls)
+    if archives:
+        message = (
+            f"{_classes(archives)} downloads code and loads it straight into the game, so "
+            f"what runs is not in this file"
         )
-    ]
+        return [Finding("downloads_and_runs_code", "high", message)]
+    if single:
+        message = f"{_classes(single)} can load code from an address"
+        return [Finding("downloads_and_runs_code", "medium", message)]
+    return []
 
 
 def check_drop_points(jar: Jar) -> list[Finding]:
@@ -319,7 +339,7 @@ def check_programs(jar: Jar) -> list[Finding]:
     found = []
     for program in jar.programs:
         lowered = program.path.lower()
-        if program.system == "Windows" and not lowered.endswith((".dll", ".exe", ".sys")):
+        if program.system == "Windows" and not lowered.endswith(PROGRAM_SUFFIXES):
             message = f"{program.path} is a Windows program under another file type"
             found.append(Finding("disguised_program", "high", message))
         elif lowered.endswith((".exe", ".scr")):
@@ -331,7 +351,8 @@ def check_programs(jar: Jar) -> list[Finding]:
             except PeParseError:
                 continue
             found.extend(
-                Finding(f.check, f.severity, f"{program.path}: {f.message}")
+                # Profilers ship libraries that look like this, so it is not proof here.
+                Finding(f.check, "medium", f"{program.path}: {f.message}")
                 for f in inner
                 if f.severity == "high"
             )

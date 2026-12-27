@@ -10,10 +10,14 @@ jobs:
   popular-mods:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        skip: [0, 100, 200]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -e .
-      - run: python tools/false_alarms.py 100 | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python tools/false_alarms.py 100 ${{ matrix.skip }} | tee -a "$GITHUB_STEP_SUMMARY"

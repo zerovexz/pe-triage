@@ -51,6 +51,26 @@ def test_opening_a_local_url_next_to_the_token_is_not_sending():
     assert found(data) == {"login_token_read": "medium"}
 
 
+def test_sending_the_token_to_mojang_is_not_sure():
+    # Skin mods do this. A stealer could name Mojang too, so it is never "nothing found".
+    address = "https://api.minecraftservices.com/minecraft/profile/skins"
+    assert found(jar_of(("a/Skin", [TOKEN, HTTP], [address]))) == {"login_token_sent": "medium"}
+    fake = "https://api.minecraftservices.com.evil.example/"
+    assert found(jar_of(("a/Skin", [TOKEN, HTTP], [fake]))) == {"login_token_sent": "high"}
+
+
+def test_mojang_in_one_class_does_not_excuse_another():
+    address = "https://api.minecraftservices.com/minecraft/profile/skins"
+    data = jar_of(("a/Skin", [TOKEN, HTTP], [address]), ("a/Bad", [TOKEN, HTTP], []))
+    assert found(data) == {"login_token_sent": "high"}
+
+
+def test_loading_single_classes_from_an_address_is_not_sure():
+    calls = [("a/Viewer", "defineClass"), ("java/net/URL", "openConnection")]
+    data = jar_of(("a/Viewer", calls, [], {"parent": "java/lang/ClassLoader"}))
+    assert found(data) == {"downloads_and_runs_code": "medium"}
+
+
 def test_class_loader_without_network_is_fine():
     loader = ("a/Loader", [("a/Loader", "defineClass")], [], {"parent": "java/lang/ClassLoader"})
     assert found(jar_of(loader)) == {}
@@ -107,8 +127,9 @@ def test_windows_program_hidden_as_a_picture():
     assert found(data)["disguised_program"] == "high"
 
 
-def test_normal_native_library_is_fine():
-    assert "disguised_program" not in found(build_jar(files={"lwjgl.dll": simple_exe()}))
+@pytest.mark.parametrize("name", ["lwjgl.dll", "win32/liblz4-java.so"])
+def test_normal_native_library_is_fine(name):
+    assert found(build_jar(files={name: simple_exe()})) == {}
 
 
 def test_archive_hidden_as_data():
