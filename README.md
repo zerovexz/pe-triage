@@ -68,12 +68,26 @@ look.
 ## What it can't do
 
 - "Nothing found" doesn't mean safe. A new trick will get past it.
-- Normal mods can get flagged. Account and multiplayer mods have real reasons to touch
+- Normal mods can get a "not sure". Skin and multiplayer mods have real reasons to touch
   the login token.
 - It hasn't been run on the real WeedHack jar. The test copies its class names and calls
   from the decompiled source.
 - isthisarat.com is only a link, because its terms don't allow reading results with a
   script. I left out ratscanner.org: its docs say scripts need a paid key.
+
+## How often it's wrong about normal mods
+
+Tested on popular mods from Modrinth, 27 December 2026
+([full results](https://github.com/zerovexz/rat-check/actions/runs/52113358250)):
+
+| Mod files | Called a rat | Not sure | Nothing found | Couldn't read |
+|---|---:|---:|---:|---:|
+| 199 most popular, used to fix mistakes | 0 | 10 | 189 | 0 |
+| 394 after those | 0 | 10 | 383 | 1 |
+
+The first try called 6 of the most popular ones a rat, so the rules were fixed on those.
+The second row is the one that counts. This only shows how it does on good mods, not how
+many bad ones it catches.
 
 ## Who made it
 
