@@ -5,22 +5,22 @@ Is this Minecraft mod a rat? Point it at the .jar before you open the game.
 ```
 $ rat-check Hide_Item_Frame.jar
 
-Hide_Item_Frame.jar
   LOOKS LIKE A RAT. Don't run it.
   Fabric mod 'Hide Item Frame 1.0.22', 5 classes
 
-  [high  ] com.example.Helper downloads code and loads it straight into the game,
-           so what runs is not in this file
-  [high  ] com.example.ExampleMod reads your Minecraft login token and makes network
-           requests in the same class; that is how accounts are stolen
+  [high] com.example.Helper downloads code and
+         loads it straight into the game
+  [high] com.example.ExampleMod reads your
+         Minecraft login token and makes network
+         requests in the same class
 ```
 
-That output is from a harmless test file shaped like WeedHack, a real stealer I
-[wrote up here](https://github.com/zerovexz/weedhack-breakdown).
+That's shortened, and it's from a harmless test file shaped like WeedHack, a real stealer
+I [wrote up here](https://github.com/zerovexz/weedhack-breakdown).
 
 ## Why I made it
 
-I looked up the real WeedHack file on two scanners. The old report on
+Two scanners were asked about the real WeedHack file. The old report on
 [isthisarat.com](https://isthisarat.com/score/2c35516cc63322142b89ec6dd3feab357005f4390b276880d5a61d4fd8e76242)
 says it's not a rat. On
 [VirusTotal](https://www.virustotal.com/gui/file/2c35516cc63322142b89ec6dd3feab357005f4390b276880d5a61d4fd8e76242),
@@ -37,8 +37,8 @@ You need Python 3.10 or newer.
 pip install git+https://github.com/zerovexz/rat-check
 
 rat-check some-mod.jar
-rat-check path/to/mods          # a whole folder, only shows the odd ones
-rat-check some-mod.jar --open   # opens the other scanners' pages
+rat-check path/to/mods      # whole folder
+rat-check mod.jar --open    # other scanners
 ```
 
 To get the VirusTotal answer right in the output, make a free account there and put
@@ -70,7 +70,7 @@ look.
 - "Nothing found" doesn't mean safe. A new trick will get past it.
 - Normal mods can get flagged. Account and multiplayer mods have real reasons to touch
   the login token.
-- I haven't run it on the real WeedHack jar. The test copies its class names and calls
+- It hasn't been run on the real WeedHack jar. The test copies its class names and calls
   from the decompiled source.
 - isthisarat.com is only a link, because its terms don't allow reading results with a
   script. I left out ratscanner.org: its docs say scripts need a paid key.
