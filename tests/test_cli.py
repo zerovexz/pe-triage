@@ -1,97 +1,101 @@
 import json
 
-from petriage.cli import describe, main
-from petriage.pe import parse
+import pytest
 
-from .builder import TEXT_CHARACTERISTICS, PeSpec, SectionSpec, build_pe, simple_exe
+from ratcheck import cli
+from ratcheck.cli import main
+from ratcheck.opinions import Opinion
+
+from .builder import simple_exe
+from .jar_builder import build_jar, jar_of, weedhack_shape
 
 
-def write_image(tmp_path, name, image):
-    path = tmp_path / name
-    path.write_bytes(image)
+@pytest.fixture(autouse=True)
+def no_key(monkeypatch):
+    monkeypatch.delenv("VT_API_KEY", raising=False)
+
+
+def write(folder, name, data):
+    path = folder / name
+    path.write_bytes(data)
     return path
 
 
-def test_describe_reports_format_and_sections():
-    image = simple_exe()
-    summary = describe(parse(image), image)
-    assert summary["format"] == "PE32+"
-    assert summary["machine"] == "amd64"
-    assert summary["subsystem"] == "windows_cui"
-    assert [s["name"] for s in summary["sections"]] == [".text", ".rdata"]
+CLEAN = jar_of(("a/B", [], []))
 
 
-def test_describe_reports_pe32():
-    image = simple_exe(pe32_plus=False, machine=0x014C, image_base=0x400000)
-    summary = describe(parse(image), image)
-    assert summary["format"] == "PE32"
-    assert summary["machine"] == "i386"
-
-
-def test_describe_counts_imports():
-    image = build_pe(
-        PeSpec(
-            sections=[SectionSpec(".text", b"\x90" * 64, TEXT_CHARACTERISTICS)],
-            imports={"KERNEL32.dll": ["MessageBoxA", "GetProcAddress"]},
-        )
-    )
-    summary = describe(parse(image), image)
-    assert summary["import_count"] == 2
-    assert summary["imported_dlls"] == ["KERNEL32.dll"]
-
-
-def test_describe_unknown_machine_falls_back_to_hex():
-    image = simple_exe(machine=0x1234)
-    summary = describe(parse(image), image)
-    assert summary["machine"] == "0x1234"
-
-
-def test_main_returns_one_when_findings_exist(tmp_path, capsys):
-    path = write_image(tmp_path, "clean.exe", simple_exe())
-    # A clean file still reports no_imports, which counts as a finding.
-    assert main([str(path)]) == 1
-    assert "no findings" not in capsys.readouterr().out
-
-
-def test_main_returns_two_on_unparsable_file(tmp_path, capsys):
-    path = write_image(tmp_path, "notpe.bin", b"this is not a PE file at all")
-    assert main([str(path)]) == 2
-    assert "too small" in capsys.readouterr().err or True
-
-
-def test_main_returns_two_on_missing_file(tmp_path):
-    assert main([str(tmp_path / "absent.exe")]) == 2
-
-
-def test_main_json_output_is_valid(tmp_path, capsys):
-    path = write_image(tmp_path, "clean.exe", simple_exe())
-    main([str(path), "--json"])
-    payload = json.loads(capsys.readouterr().out)
-    assert len(payload) == 1
-    assert payload[0]["summary"]["format"] == "PE32+"
-    assert isinstance(payload[0]["findings"], list)
-
-
-def test_main_json_reports_errors_per_path(tmp_path, capsys):
-    good = write_image(tmp_path, "clean.exe", simple_exe())
-    bad = write_image(tmp_path, "bad.bin", b"MZ" + b"\x00" * 128)
-    main([str(good), str(bad), "--json"])
-    payload = json.loads(capsys.readouterr().out)
-    assert len(payload) == 2
-    assert "error" in payload[1]
-
-
-def test_main_text_output_lists_sections(tmp_path, capsys):
-    path = write_image(tmp_path, "clean.exe", simple_exe())
-    main([str(path)])
+def test_clean_mod(tmp_path, capsys):
+    assert main([str(write(tmp_path, "a.jar", CLEAN))]) == 0
     out = capsys.readouterr().out
-    assert ".text" in out
-    assert "entropy" in out
-    assert "PE32+ amd64" in out
+    assert "NOTHING FOUND. That does not prove it is safe." in out
+    assert "isthisarat.com/score/" in out
 
 
-def test_main_handles_multiple_paths(tmp_path, capsys):
-    first = write_image(tmp_path, "a.exe", simple_exe())
-    second = write_image(tmp_path, "b.exe", simple_exe())
-    assert main([str(first), str(second)]) == 1
-    assert capsys.readouterr().out.count("PE32+") == 2
+def test_stealer_shaped_mod(tmp_path, capsys):
+    assert main([str(write(tmp_path, "a.jar", weedhack_shape()))]) == 1
+    out = capsys.readouterr().out
+    assert "LOOKS LIKE A RAT" in out
+    assert "Fabric mod 'Hide Item Frame 1.0.22'" in out
+
+
+def test_known_malware(tmp_path, capsys):
+    data = jar_of(("dev/majanito/Main", [], []))
+    main([str(write(tmp_path, "a.jar", data))])
+    assert "  RAT. This is known malware" in capsys.readouterr().out
+
+
+def test_type_is_decided_by_content_not_name(tmp_path, capsys):
+    assert main([str(write(tmp_path, "mod.jar", simple_exe()))]) == 1
+    assert "Windows program" in capsys.readouterr().out
+
+
+def test_unreadable_and_missing_files(tmp_path, capsys):
+    assert main([str(write(tmp_path, "a.jar", b"hello"))]) == 2
+    assert main([str(tmp_path / "gone.jar")]) == 2
+    assert "could not check" in capsys.readouterr().err
+
+
+def test_folder_lists_only_odd_files_and_a_summary(tmp_path, capsys):
+    write(tmp_path, "good.jar", CLEAN)
+    write(tmp_path, "bad.jar", weedhack_shape())
+    write(tmp_path, "notes.txt", b"skip me")
+    assert main([str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "good.jar" not in out
+    assert "2 files checked: 1 look bad, 0 not sure, 1 nothing found, 0 could not" in out
+
+
+def test_virustotal_can_change_the_answer(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("VT_API_KEY", "k")
+    monkeypatch.setattr(cli, "ask_virustotal", lambda h, k: Opinion("VirusTotal", "20", "high"))
+    path = str(write(tmp_path, "a.jar", CLEAN))
+    assert main([path]) == 1
+    assert "LOOKS LIKE A RAT" in capsys.readouterr().out
+
+
+def test_no_key_or_offline_means_no_request(tmp_path, monkeypatch):
+    def boom(*args):
+        raise AssertionError("made a request")
+
+    monkeypatch.setattr(cli, "ask_virustotal", boom)
+    path = str(write(tmp_path, "a.jar", CLEAN))
+    assert main([path]) == 0
+    monkeypatch.setenv("VT_API_KEY", "k")
+    assert main([path, "--offline"]) == 0
+
+
+def test_mod_name_cannot_control_the_terminal(tmp_path, capsys):
+    data = build_jar(mod={"id": "x", "name": "\x1b[2J\rNOTHING FOUND"})
+    main([str(write(tmp_path, "a.jar", data))])
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert "\r" not in out
+
+
+def test_json(tmp_path, capsys):
+    paths = [str(write(tmp_path, "a.jar", weedhack_shape())), str(write(tmp_path, "b.jar", b"x"))]
+    assert main([*paths, "--json"]) == 2
+    first, second = json.loads(capsys.readouterr().out)
+    assert first["level"] == "high"
+    assert first["findings"][0]["severity"] == "high"
+    assert "error" in second

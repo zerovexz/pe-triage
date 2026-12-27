@@ -2,7 +2,7 @@ import struct
 
 import pytest
 
-from petriage.pe import (
+from ratcheck.pe import (
     MAX_SECTIONS,
     PeParseError,
     Section,

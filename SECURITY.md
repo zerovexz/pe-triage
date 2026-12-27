@@ -1,40 +1,16 @@
-# Security policy
+# Security
 
-## Scope
+rat-check opens files that may be malware, so a bug in how it reads them matters.
+Please report privately if you find a file that makes it:
 
-`pe-triage` parses untrusted executables. The parser is the attack surface: it
-reads attacker-controlled offsets, sizes and strings out of files that exist
-specifically to be hostile.
+- crash, hang or eat all the memory
+- run any part of the file it is checking
+- print something that fakes a result in the terminal
 
-Security-relevant bugs in this project are therefore things like:
+Report here: <https://github.com/zerovexz/rat-check/security/advisories/new>
 
-- A read outside the input buffer, or a crash other than `PeParseError`
-- An unbounded loop or allocation driven by a header field
-- A path where malformed input causes the process to hang
-- Any execution of parsed content
+Please don't attach real malware. A file made with the helpers in `tests/` is
+better, and safer for both of us.
 
-A heuristic that misses a packed sample, or flags a clean one, is a correctness
-issue rather than a vulnerability. Open a normal issue for those.
-
-## Reporting
-
-Report suspected vulnerabilities through GitHub's private advisory form:
-
-<https://github.com/codeAi55/pe-triage/security/advisories/new>
-
-Please do not open a public issue for an out-of-bounds read or a hang until it
-has been fixed.
-
-Include the input that triggers it where you can. A minimal synthesised PE is
-more useful than a real sample, and avoids sending malware around; the helpers in
-`tests/builder.py` can usually produce one.
-
-## Expectations
-
-This is a personal project maintained by one person, not a funded product. I will
-acknowledge a report when I see it and fix what I can reproduce. I cannot promise
-a response time, and there is no bounty.
-
-## Supported versions
-
-Only the latest release on `main` receives fixes.
+A rat it missed, or a clean mod it flagged, is a normal issue. I look after this
+alone, so I can't promise how fast I'll answer.

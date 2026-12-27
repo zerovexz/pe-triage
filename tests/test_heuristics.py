@@ -1,4 +1,4 @@
-from petriage.heuristics import (
+from ratcheck.heuristics import (
     check_entry_point,
     check_imports,
     check_section_entropy,
@@ -7,7 +7,7 @@ from petriage.heuristics import (
     check_virtual_inflation,
     run_all,
 )
-from petriage.pe import parse
+from ratcheck.pe import parse
 
 from .builder import (
     DATA_CHARACTERISTICS,

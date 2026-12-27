@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from petriage.entropy import is_high_entropy, shannon_entropy
+from ratcheck.entropy import is_high_entropy, shannon_entropy
 
 
 def test_empty_input_has_zero_entropy():
